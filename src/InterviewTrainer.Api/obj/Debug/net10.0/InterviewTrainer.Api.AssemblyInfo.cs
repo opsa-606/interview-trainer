@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("InterviewTrainer.Api")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+7f0bb3ae4c74f601f8c334e803f9e620d60549f5")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+cebc1d11c0b771c1697296574edb72a50a787d97")]
 [assembly: System.Reflection.AssemblyProductAttribute("InterviewTrainer.Api")]
 [assembly: System.Reflection.AssemblyTitleAttribute("InterviewTrainer.Api")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]
