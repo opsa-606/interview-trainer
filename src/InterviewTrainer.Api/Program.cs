@@ -25,6 +25,9 @@ builder.Services.AddSingleton<AiService>();
 builder.Services.AddSingleton<EmbeddingService>();
 builder.Services.AddSingleton<VectorStore>();
 
+builder.Services.AddScoped<AgentTools>();
+builder.Services.AddScoped<AgentService>();
+
 var app = builder.Build();
 
 static string BuildFragment(SpeedTrainerRecord record)
@@ -43,6 +46,21 @@ app.MapPost("/api/ai/reindex", async (SpeedTrainerStore store, EmbeddingService 
     }
 
     return Results.Ok(new { indexed = records.Count });
+});
+
+app.MapPost("/api/ai/agent", async (AgentRequest request, AgentService agent) =>
+{
+    string instructions = File.ReadAllText(
+        Path.Combine(AppContext.BaseDirectory, "Prompts", "ai3-system.txt"));
+    try
+    {
+        var result = await agent.RunAsync(instructions, request.Text);
+        return Results.Ok(result);
+    }
+    catch (Exception)
+    {
+        return Results.Problem("AI service is not available.");
+    }
 });
 
 app.MapPost("/api/ai/ask", async (Ai2Request request, EmbeddingService embeddings, VectorStore vectorStore, AiService ai) =>

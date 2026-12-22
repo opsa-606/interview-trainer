@@ -40,5 +40,9 @@
 5. `dotnet user-secrets set "ConnectionStrings:Rag" "Host=localhost;Port=5433;Username=postgres;Password=postgres;Database=postgres" --project src\InterviewTrainer.Api\InterviewTrainer.Api.csproj`
 6. `POST /api/ai/reindex` — індексація; `POST /api/ai/ask` — питання до AI-2.
 
-
+## AI-3 agent (День 6)
+- `POST /api/ai/agent` — запит до AI-агента: `{ "text": "..." }`.
+- Інструменти: `get_today`, `search_questions(query)`, `create_question(topic, text, answer)`.
+- Цикл агента обмежено 5 ітераціями (`MaximumIterationsPerRequest = 5`).
+- Приклад: `"Проведи пробну співбесіду з ООП і збережи нове питання з моєю відповіддю"`.
 
