@@ -1,39 +1,49 @@
+using InterviewTrainer.Api.Models;
+using InterviewTrainer.Api.Storage;
+
 var builder = WebApplication.CreateBuilder(args);
 
-// Add services to the container.
-// Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
-builder.Services.AddOpenApi();
+var dataPath = Path.Combine(builder.Environment.ContentRootPath, "data", "speed-trainer.json");
+builder.Services.AddSingleton(new SpeedTrainerStore(dataPath));
 
 var app = builder.Build();
 
-// Configure the HTTP request pipeline.
-if (app.Environment.IsDevelopment())
+static (bool IsValid, string Error) ValidateRecord(SpeedTrainerRecord record)
 {
-    app.MapOpenApi();
+    if (string.IsNullOrWhiteSpace(record.Topic))
+        return (false, "Поле 'Тема' не може бути порожнім.");
+    if (string.IsNullOrWhiteSpace(record.Text))
+        return (false, "Поле 'Текст' не може бути порожнім.");
+    if (string.IsNullOrWhiteSpace(record.Language))
+        return (false, "Поле 'Мова' не може бути порожнім.");
+
+    var topicWords = record.Topic
+        .Split(new[] { ' ', ',', '.', '!', '?', ';', ':', '-', '—', '\n', '\r', '\t' }, StringSplitOptions.RemoveEmptyEntries)
+        .Where(w => w.Length >= 3)
+        .ToList();
+
+    if (topicWords.Count == 0)
+        return (false, "Тема має містити хоча б одне слово (3+ літери).");
+
+    var related = topicWords.Any(word => record.Text.Contains(word, StringComparison.OrdinalIgnoreCase));
+    if (!related)
+        return (false, "Порушено правило: тема й текст мають бути пов'язані (текст повинен містити хоча б одне слово з теми).");
+
+    return (true, "");
 }
 
-var summaries = new[]
+app.MapPost("/api/records", (SpeedTrainerRecord input, SpeedTrainerStore store) =>
 {
-    "Freezing", "Bracing", "Chilly", "Cool", "Mild", "Warm", "Balmy", "Hot", "Sweltering", "Scorching"
-};
+    var validation = ValidateRecord(input);
+    if (!validation.IsValid)
+        return Results.BadRequest(new { error = validation.Error });
 
-app.MapGet("/weatherforecast", () =>
-{
-    var forecast =  Enumerable.Range(1, 5).Select(index =>
-        new WeatherForecast
-        (
-            DateOnly.FromDateTime(DateTime.Now.AddDays(index)),
-            Random.Shared.Next(-20, 55),
-            summaries[Random.Shared.Next(summaries.Length)]
-        ))
-        .ToArray();
-    return forecast;
-})
-.WithName("GetWeatherForecast");
+    var items = store.GetAll();
+    input.Id = items.Count == 0 ? 1 : items.Max(x => x.Id) + 1;
+    items.Add(input);
+    store.SaveAll(items);
+
+    return Results.Created($"/api/records/{input.Id}", input);
+});
 
 app.Run();
-
-record WeatherForecast(DateOnly Date, int TemperatureC, string? Summary)
-{
-    public int TemperatureF => 32 + (int)(TemperatureC / 0.5556);
-}
