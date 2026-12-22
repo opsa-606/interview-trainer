@@ -224,3 +224,8 @@ __marimo__/
 .env
 
 ai-tools.log
+
+bin/
+obj/
+src/InterviewTrainer.Api/data/
+ai-tools.log

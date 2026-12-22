@@ -1,96 +1,64 @@
-using System.Globalization;
 using InterviewTrainer.Api.Models;
+using InterviewTrainer.Api.Sorting;
 using InterviewTrainer.Api.Storage;
+using InterviewTrainer.Api.Validation;
 
 var builder = WebApplication.CreateBuilder(args);
 
-var dataPath = Path.Combine(builder.Environment.ContentRootPath, "data", "speed-trainer.json");
-builder.Services.AddSingleton(new SpeedTrainerStore(dataPath));
+var storageFilePath = Path.Combine(builder.Environment.ContentRootPath, "data", "speed-trainer.json");
+builder.Services.AddSingleton(new SpeedTrainerStore(storageFilePath));
 
 var app = builder.Build();
 
-static (bool IsValid, string Error) ValidateRecord(SpeedTrainerRecord record)
+app.MapPost("/api/records", (SpeedTrainerRecord request, SpeedTrainerStore store) =>
 {
-    if (string.IsNullOrWhiteSpace(record.Topic))
-        return (false, "Поле 'Тема' не може бути порожнім.");
-    if (string.IsNullOrWhiteSpace(record.Text))
-        return (false, "Поле 'Текст' не може бути порожнім.");
-    if (string.IsNullOrWhiteSpace(record.Language))
-        return (false, "Поле 'Мова' не може бути порожнім.");
-
-    var topicWords = record.Topic
-        .Split(new[] { ' ', ',', '.', '!', '?', ';', ':', '-', '—', '\n', '\r', '\t' }, StringSplitOptions.RemoveEmptyEntries)
-        .Where(w => w.Length >= 3)
-        .ToList();
-
-    if (topicWords.Count == 0)
-        return (false, "Тема має містити хоча б одне слово (3+ літери).");
-
-    var related = topicWords.Any(word => record.Text.Contains(word, StringComparison.OrdinalIgnoreCase));
-    if (!related)
-        return (false, "Порушено правило: тема й текст мають бути пов'язані (текст повинен містити хоча б одне слово з теми).");
-
-    return (true, "");
-}
-
-app.MapPost("/api/records", (SpeedTrainerRecord input, SpeedTrainerStore store) =>
-{
-    var validation = ValidateRecord(input);
+    var validation = SpeedTrainerValidator.Validate(request);
     if (!validation.IsValid)
         return Results.BadRequest(new { error = validation.Error });
 
-    var items = store.GetAll();
-    input.Id = items.Count == 0 ? 1 : items.Max(x => x.Id) + 1;
-    items.Add(input);
-    store.SaveAll(items);
+    var records = store.GetAll();
+    request.Id = records.Count == 0 ? 1 : records.Max(x => x.Id) + 1;
+    records.Add(request);
+    store.SaveAll(records);
 
-    return Results.Created($"/api/records/{input.Id}", input);
+    return Results.Created($"/api/records/{request.Id}", request);
 });
 
 app.MapGet("/api/records", (SpeedTrainerStore store) =>
 {
-    var items = store.GetAll();
-    try
-    {
-        var uk = CultureInfo.GetCultureInfo("uk-UA");
-        var sorted = items.OrderBy(x => x.Topic, StringComparer.Create(uk, ignoreCase: true)).ToList();
-        return Results.Ok(sorted);
-    }
-    catch
-    {
-        var sorted = items.OrderBy(x => x.Topic, StringComparer.InvariantCultureIgnoreCase).ToList();
-        return Results.Ok(sorted);
-    }
+    var records = store.GetAll();
+    var sorted = SpeedTrainerSorter.SortByTopic(records);
+    return Results.Ok(sorted);
 });
 
-app.MapPut("/api/records/{id:int}", (int id, SpeedTrainerRecord input, SpeedTrainerStore store) =>
+app.MapPut("/api/records/{id:int}", (int id, SpeedTrainerRecord request, SpeedTrainerStore store) =>
 {
-    var validation = ValidateRecord(input);
+    var records = store.GetAll();
+    var storedRecord = records.FirstOrDefault(x => x.Id == id);
+    if (storedRecord is null)
+        return Results.NotFound(new { error = $"Запис із Id={id} не знайдено." });
+
+    var validation = SpeedTrainerValidator.Validate(request);
     if (!validation.IsValid)
         return Results.BadRequest(new { error = validation.Error });
 
-    var items = store.GetAll();
-    var existing = items.FirstOrDefault(x => x.Id == id);
-    if (existing is null)
-        return Results.NotFound(new { error = $"Запис із Id={id} не знайдено." });
+    storedRecord.Topic = request.Topic;
+    storedRecord.Text = request.Text;
+    storedRecord.Language = request.Language;
+    store.SaveAll(records);
 
-    existing.Topic = input.Topic;
-    existing.Text = input.Text;
-    existing.Language = input.Language;
-    store.SaveAll(items);
-
-    return Results.Ok(existing);
+    return Results.Ok(storedRecord);
 });
 
 app.MapDelete("/api/records/{id:int}", (int id, SpeedTrainerStore store) =>
 {
-    var items = store.GetAll();
-    var existing = items.FirstOrDefault(x => x.Id == id);
-    if (existing is null)
+    var records = store.GetAll();
+    var storedRecord = records.FirstOrDefault(x => x.Id == id);
+    if (storedRecord is null)
         return Results.NotFound(new { error = $"Запис із Id={id} не знайдено." });
 
-    items.Remove(existing);
-    store.SaveAll(items);
+    records.Remove(storedRecord);
+    store.SaveAll(records);
 
     return Results.NoContent();
 });
