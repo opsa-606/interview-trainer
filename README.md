@@ -10,17 +10,12 @@ An interview trainer web API for candidates who prepare for technical interviews
 - AI-2: RAG search over saved questions and answers (PostgreSQL + pgvector)
 - AI-3: AI agent with tools (`get_today`, `search_questions`, `create_question`)
 
-## Tech stack
-C#, ASP.NET Core Web API, PostgreSQL + pgvector (Docker `ragdb-opsa`), Ollama (`qwen3:4b-instruct`, `embeddinggemma`), xUnit
+## Architecture
 
-## How to run
-1. `docker run -d --name ragdb-opsa -e POSTGRES_PASSWORD=postgres -p 5433:5432 pgvector/pgvector:pg17`
-2. `docker exec ragdb-opsa psql -U postgres -c "CREATE EXTENSION IF NOT EXISTS vector;"`
-3. `docker exec ragdb-opsa psql -U postgres -c "CREATE TABLE IF NOT EXISTS record_embeddings (record_id int PRIMARY KEY, content text NOT NULL, embedding vector(768) NOT NULL);"`
-4. `dotnet user-secrets set "ConnectionStrings:Rag" "Host=localhost;Port=5433;Username=postgres;Password=postgres;Database=postgres" --project src\InterviewTrainer.Api\InterviewTrainer.Api.csproj`
-5. `ollama pull qwen3:4b-instruct` and `ollama pull embeddinggemma`
-6. `dotnet run --project src\InterviewTrainer.Api --urls http://localhost:5000`
-
-## Tests
-```bash
-dotnet test tests/InterviewTrainer.Tests
+```mermaid
+flowchart LR
+    User[User / Browser] --> App[ASP.NET Core app, .NET 10]
+    App --> Agent[Agent Framework: AI-1, AI-2, AI-3]
+    Agent --> Chat[Ollama chat model]
+    App --> Embed[Ollama embedding model]
+    App --> Db[(PostgreSQL + pgvector)]
