@@ -1,3 +1,4 @@
+using System.Globalization;
 using InterviewTrainer.Api.Models;
 using InterviewTrainer.Api.Storage;
 
@@ -44,6 +45,22 @@ app.MapPost("/api/records", (SpeedTrainerRecord input, SpeedTrainerStore store) 
     store.SaveAll(items);
 
     return Results.Created($"/api/records/{input.Id}", input);
+});
+
+app.MapGet("/api/records", (SpeedTrainerStore store) =>
+{
+    var items = store.GetAll();
+    try
+    {
+        var uk = CultureInfo.GetCultureInfo("uk-UA");
+        var sorted = items.OrderBy(x => x.Topic, StringComparer.Create(uk, ignoreCase: true)).ToList();
+        return Results.Ok(sorted);
+    }
+    catch
+    {
+        var sorted = items.OrderBy(x => x.Topic, StringComparer.InvariantCultureIgnoreCase).ToList();
+        return Results.Ok(sorted);
+    }
 });
 
 app.Run();
