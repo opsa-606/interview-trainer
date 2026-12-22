@@ -25,7 +25,7 @@ builder.Services.AddSingleton<AiService>();
 var app = builder.Build();
 
 app.MapGet("/ai/test", async (AiService ai) =>
-    await ai.AskAsync("You are a helpful assistant.", "Say hello in one short sentence."));
+    await ai.AskAi1Async("Питання: Що таке інкапсуляція? Відповідь: Це приховування даних."));
 
 app.MapPost("/api/records", (SpeedTrainerRecord request, SpeedTrainerStore store) =>
 {
