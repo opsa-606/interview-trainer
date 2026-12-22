@@ -22,10 +22,20 @@ public class AiService
         return response.Text;
     }
 
-    public async Task<string> AskAi1Async(string userText)
+    public async Task<Ai1Result> EvaluateAnswerAsync(string questionText, string userAnswer)
     {
-        AIAgent agent = _chat.AsAIAgent(instructions: _ai1Prompt);
-        AgentResponse response = await agent.RunAsync(userText);
-        return response.Text;
+        var agent = new ChatClientAgent(_chat, new ChatClientAgentOptions
+        {
+            Name = "InterviewAnswerEvaluator",
+            ChatOptions = new ChatOptions
+            {
+                Instructions = _ai1Prompt,
+                Temperature = 0.2f
+            }
+        });
+
+        string input = $"Питання: {questionText}\nВідповідь користувача: {userAnswer}";
+        AgentResponse<Ai1Result> response = await agent.RunAsync<Ai1Result>(input);
+        return response.Result;
     }
 }

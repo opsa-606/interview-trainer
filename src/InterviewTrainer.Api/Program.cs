@@ -16,7 +16,7 @@ builder.Services.AddSingleton<IChatClient>(_ =>
     var http = new HttpClient
     {
         BaseAddress = new Uri(builder.Configuration["Ollama:Endpoint"]!),
-        Timeout = TimeSpan.FromMinutes(3)
+        Timeout = TimeSpan.FromMinutes(10)
     };
     return new OllamaApiClient(http, builder.Configuration["Ollama:ChatModel"]!);
 });
@@ -25,7 +25,9 @@ builder.Services.AddSingleton<AiService>();
 var app = builder.Build();
 
 app.MapGet("/ai/test", async (AiService ai) =>
-    await ai.AskAi1Async("Питання: Що таке інкапсуляція? Відповідь: Це приховування даних."));
+    await ai.EvaluateAnswerAsync(
+        "Що таке інкапсуляція в ООП?",
+        "Інкапсуляція — це приховування внутрішнього стану об'єкта та доступ до нього лише через методи."));
 
 app.MapPost("/api/records", (SpeedTrainerRecord request, SpeedTrainerStore store) =>
 {
