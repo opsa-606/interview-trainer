@@ -46,3 +46,15 @@
 - Цикл агента обмежено 5 ітераціями (`MaximumIterationsPerRequest = 5`).
 - Приклад: `"Проведи пробну співбесіду з ООП і збережи нове питання з моєю відповіддю"`.
 
+## Надійність і безпека AI (День 7)
+- Секрети: пароль БД зберігається в User Secrets; ключів і паролів у репозиторії немає.
+- Ollama слухає локально `127.0.0.1:11434`.
+- Таймаути й повторні спроби: `AddStandardResilienceHandler` (AttemptTimeout 90s, TotalRequestTimeout 4m, MaxRetryAttempts 2).
+- Обмеження: `MaxOutputTokens = 500`; ввід до 1000 символів (запит агента/питання) і до 4000 (довга відповідь AI-1); rate limiting 10 запитів/хв → `429`.
+- Помилки AI: недоступність моделі → `503` з повідомленням, застосунок не падає.
+- Захист від prompt injection: дані обгортаються в теги `<user_text>`, `<context>`, `<question>`, `<user_request>`, `<tool_result>`; у системних промптах розділ `SECURITY` і `/no_think`.
+- Логування: кожен виклик моделі логує feature, час у мс і токени (input/output).
+- Набір оцінювання AI-1: `GET /ai/eval` (Development) читає `Eval/ai1-cases.json` (5 випадків), pass rate у `docs/ai-log.md`.
+
+
+

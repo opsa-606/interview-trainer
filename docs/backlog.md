@@ -34,3 +34,5 @@
 - AI-2: RAG-відповідь за власними записами з показом джерел (`ragdb-opsa`, pgvector) — Готово
 
 - AI-3: AI-агент із викликом інструментів (`get_today`, `search_questions`, `create_question`) — Готово
+
+- Надійність, безпека й контроль вартості AI-функцій (таймаути, retry, rate limit, prompt injection, eval) — Готово
