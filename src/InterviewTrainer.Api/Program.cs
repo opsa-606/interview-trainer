@@ -82,4 +82,17 @@ app.MapPut("/api/records/{id:int}", (int id, SpeedTrainerRecord input, SpeedTrai
     return Results.Ok(existing);
 });
 
+app.MapDelete("/api/records/{id:int}", (int id, SpeedTrainerStore store) =>
+{
+    var items = store.GetAll();
+    var existing = items.FirstOrDefault(x => x.Id == id);
+    if (existing is null)
+        return Results.NotFound(new { error = $"Запис із Id={id} не знайдено." });
+
+    items.Remove(existing);
+    store.SaveAll(items);
+
+    return Results.NoContent();
+});
+
 app.Run();
