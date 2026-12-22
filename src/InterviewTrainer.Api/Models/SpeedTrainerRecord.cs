@@ -6,4 +6,5 @@ public class SpeedTrainerRecord
     public string Topic { get; set; } = "";
     public string Text { get; set; } = "";
     public string Language { get; set; } = "";
+    public string Answer { get; set; } = "";
 }
