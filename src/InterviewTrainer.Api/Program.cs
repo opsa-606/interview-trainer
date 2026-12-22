@@ -1,14 +1,31 @@
+using InterviewTrainer.Api.Ai;
 using InterviewTrainer.Api.Models;
 using InterviewTrainer.Api.Sorting;
 using InterviewTrainer.Api.Storage;
 using InterviewTrainer.Api.Validation;
+using Microsoft.Extensions.AI;
+using OllamaSharp;
 
 var builder = WebApplication.CreateBuilder(args);
 
 var storageFilePath = Path.Combine(builder.Environment.ContentRootPath, "data", "speed-trainer.json");
 builder.Services.AddSingleton(new SpeedTrainerStore(storageFilePath));
 
+builder.Services.AddSingleton<IChatClient>(_ =>
+{
+    var http = new HttpClient
+    {
+        BaseAddress = new Uri(builder.Configuration["Ollama:Endpoint"]!),
+        Timeout = TimeSpan.FromMinutes(3)
+    };
+    return new OllamaApiClient(http, builder.Configuration["Ollama:ChatModel"]!);
+});
+builder.Services.AddSingleton<AiService>();
+
 var app = builder.Build();
+
+app.MapGet("/ai/test", async (AiService ai) =>
+    await ai.AskAsync("You are a helpful assistant.", "Say hello in one short sentence."));
 
 app.MapPost("/api/records", (SpeedTrainerRecord request, SpeedTrainerStore store) =>
 {
