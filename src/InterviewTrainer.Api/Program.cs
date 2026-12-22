@@ -63,4 +63,23 @@ app.MapGet("/api/records", (SpeedTrainerStore store) =>
     }
 });
 
+app.MapPut("/api/records/{id:int}", (int id, SpeedTrainerRecord input, SpeedTrainerStore store) =>
+{
+    var validation = ValidateRecord(input);
+    if (!validation.IsValid)
+        return Results.BadRequest(new { error = validation.Error });
+
+    var items = store.GetAll();
+    var existing = items.FirstOrDefault(x => x.Id == id);
+    if (existing is null)
+        return Results.NotFound(new { error = $"Запис із Id={id} не знайдено." });
+
+    existing.Topic = input.Topic;
+    existing.Text = input.Text;
+    existing.Language = input.Language;
+    store.SaveAll(items);
+
+    return Results.Ok(existing);
+});
+
 app.Run();
