@@ -25,7 +25,7 @@ public class AgentTools
     {
         string today = DateTime.Today.ToString("yyyy-MM-dd");
         Actions.Add($"get_today() -> {today}");
-        return today;
+        return PromptData.Wrap("tool_result", today);
     }
 
     [Description("Finds saved interview questions similar to the query. Returns id and up to 3 records.")]
@@ -36,10 +36,11 @@ public class AgentTools
         float[] vector = await _embeddings.CreateAsync(query);
         var found = await _vectorStore.SearchAsync(vector, 3);
 
-        if (found.Count == 0)
-            return "No questions found.";
+        string result = found.Count == 0
+            ? "No questions found."
+            : string.Join("\n", found.Select(hit => $"{hit.RecordId}: {hit.Content}"));
 
-        return string.Join("\n", found.Select(hit => $"{hit.RecordId}: {hit.Content}"));
+        return PromptData.Wrap("tool_result", result);
     }
 
     [Description("Creates a new interview question with my answer. topic is required, " +
@@ -63,7 +64,7 @@ public class AgentTools
         if (!validation.IsValid)
         {
             Actions.Add($"create_question({topic}) -> error: {validation.Error}");
-            return $"Error: {validation.Error}";
+            return PromptData.Wrap("tool_result", $"Error: {validation.Error}");
         }
 
         var records = _store.GetAll();
@@ -76,6 +77,6 @@ public class AgentTools
         await _vectorStore.SaveAsync(record.Id, fragment, vector);
 
         Actions.Add($"create_question({topic}) -> created id {record.Id}");
-        return $"Created question with id {record.Id}.";
+        return PromptData.Wrap("tool_result", $"Created question with id {record.Id}.");
     }
 }

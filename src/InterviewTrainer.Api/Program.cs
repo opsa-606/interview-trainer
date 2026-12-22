@@ -1,10 +1,13 @@
 using System.Text.Json;
+using System.Threading.RateLimiting;
 using InterviewTrainer.Api.Ai;
 using InterviewTrainer.Api.Models;
 using InterviewTrainer.Api.Sorting;
 using InterviewTrainer.Api.Storage;
 using InterviewTrainer.Api.Validation;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Http.Resilience;
 using OllamaSharp;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -12,15 +15,27 @@ var builder = WebApplication.CreateBuilder(args);
 var storageFilePath = Path.Combine(builder.Environment.ContentRootPath, "data", "speed-trainer.json");
 builder.Services.AddSingleton(new SpeedTrainerStore(storageFilePath));
 
-builder.Services.AddSingleton<IChatClient>(_ =>
+builder.Services.AddHttpClient("ollama", c =>
 {
-    var http = new HttpClient
-    {
-        BaseAddress = new Uri(builder.Configuration["Ollama:Endpoint"]!),
-        Timeout = TimeSpan.FromMinutes(3)
-    };
-    return new OllamaApiClient(http, builder.Configuration["Ollama:ChatModel"]!);
+    c.BaseAddress = new Uri(builder.Configuration["Ollama:Endpoint"]!);
+    c.Timeout = Timeout.InfiniteTimeSpan;
+})
+.AddStandardResilienceHandler(o =>
+{
+    o.AttemptTimeout.Timeout = TimeSpan.FromSeconds(90);
+    o.TotalRequestTimeout.Timeout = TimeSpan.FromMinutes(4);
+    o.CircuitBreaker.SamplingDuration = TimeSpan.FromMinutes(3);
+    o.Retry.MaxRetryAttempts = 2;
 });
+
+builder.Services.AddSingleton<IChatClient>(sp =>
+{
+    var factory = sp.GetRequiredService<IHttpClientFactory>();
+    return new OllamaApiClient(
+        factory.CreateClient("ollama"),
+        builder.Configuration["Ollama:ChatModel"]!);
+});
+
 builder.Services.AddSingleton<AiService>();
 builder.Services.AddSingleton<EmbeddingService>();
 builder.Services.AddSingleton<VectorStore>();
@@ -28,7 +43,18 @@ builder.Services.AddSingleton<VectorStore>();
 builder.Services.AddScoped<AgentTools>();
 builder.Services.AddScoped<AgentService>();
 
+builder.Services.AddRateLimiter(o =>
+{
+    o.RejectionStatusCode = 429;
+    o.AddFixedWindowLimiter("ai", w =>
+    {
+        w.PermitLimit = 10;
+        w.Window = TimeSpan.FromMinutes(1);
+    });
+});
+
 var app = builder.Build();
+app.UseRateLimiter();
 
 static string BuildFragment(SpeedTrainerRecord record)
 {
@@ -48,8 +74,11 @@ app.MapPost("/api/ai/reindex", async (SpeedTrainerStore store, EmbeddingService 
     return Results.Ok(new { indexed = records.Count });
 });
 
-app.MapPost("/api/ai/agent", async (AgentRequest request, AgentService agent) =>
+app.MapPost("/api/ai/agent", async (AgentRequest request, AgentService agent, ILogger<Program> logger) =>
 {
+    if (string.IsNullOrWhiteSpace(request.Text) || request.Text.Length > 1000)
+        return Results.BadRequest("Text is too long or empty (max 1000 characters).");
+
     string instructions = File.ReadAllText(
         Path.Combine(AppContext.BaseDirectory, "Prompts", "ai3-system.txt"));
     try
@@ -57,14 +86,18 @@ app.MapPost("/api/ai/agent", async (AgentRequest request, AgentService agent) =>
         var result = await agent.RunAsync(instructions, request.Text);
         return Results.Ok(result);
     }
-    catch (Exception)
+    catch (Exception ex)
     {
-        return Results.Problem("AI service is not available.");
+        logger.LogError(ex, "AI-3 failed");
+        return Results.Problem("AI-функція тимчасово недоступна, спробуйте пізніше.", statusCode: 503);
     }
-});
+}).RequireRateLimiting("ai");
 
-app.MapPost("/api/ai/ask", async (Ai2Request request, EmbeddingService embeddings, VectorStore vectorStore, AiService ai) =>
+app.MapPost("/api/ai/ask", async (Ai2Request request, EmbeddingService embeddings, VectorStore vectorStore, AiService ai, ILogger<Program> logger) =>
 {
+    if (string.IsNullOrWhiteSpace(request.Question) || request.Question.Length > 1000)
+        return Results.BadRequest("Question is too long or empty (max 1000 characters).");
+
     try
     {
         var vector = await embeddings.CreateAsync(request.Question);
@@ -91,56 +124,68 @@ app.MapPost("/api/ai/ask", async (Ai2Request request, EmbeddingService embedding
 
         return Results.Ok(new { answer, sources });
     }
-    catch (HttpRequestException)
+    catch (Exception ex)
     {
-        return Results.Problem("AI-функція тимчасово недоступна, спробуйте пізніше (Ollama не запущена).", statusCode: 503);
+        logger.LogError(ex, "AI-2 failed");
+        return Results.Problem("AI-функція тимчасово недоступна, спробуйте пізніше.", statusCode: 503);
     }
-    catch (TaskCanceledException)
-    {
-        return Results.Problem("AI-функція не відповіла вчасно, спробуйте пізніше.", statusCode: 504);
-    }
-    catch (JsonException)
-    {
-        return Results.Problem("AI-функція повернула некоректний JSON, спробуйте пізніше.", statusCode: 502);
-    }
-});
+}).RequireRateLimiting("ai");
 
-app.MapPost("/api/ai/evaluate", async (Ai1Request request, AiService ai) =>
+app.MapPost("/api/ai/evaluate", async (Ai1Request request, AiService ai, ILogger<Program> logger) =>
 {
+    if (string.IsNullOrWhiteSpace(request.QuestionText) || request.QuestionText.Length > 1000 ||
+        string.IsNullOrWhiteSpace(request.UserAnswer) || request.UserAnswer.Length > 4000)
+        return Results.BadRequest("Input is empty or too long.");
+
     try
     {
         var result = await ai.EvaluateAnswerAsync(request.QuestionText, request.UserAnswer);
 
-        if (result.Score < 1 || result.Score > 5 ||
-            string.IsNullOrWhiteSpace(result.Strengths) ||
-            string.IsNullOrWhiteSpace(result.Improve))
-        {
-            return Results.Problem(
-                "AI-функція повернула неповні або некоректні дані, спробуйте пізніше.",
-                statusCode: 422);
-        }
+        if (result.Score < 1 || result.Score > 5)
+            return Results.Problem("AI-функція повернула неповні або некоректні дані, спробуйте пізніше.", statusCode: 422);
 
         return Results.Ok(result);
     }
-    catch (HttpRequestException)
+    catch (Exception ex)
     {
-        return Results.Problem(
-            "AI-функція тимчасово недоступна, спробуйте пізніше (Ollama не запущена).",
-            statusCode: 503);
+        logger.LogError(ex, "AI-1 failed");
+        return Results.Problem("AI-функція тимчасово недоступна, спробуйте пізніше.", statusCode: 503);
     }
-    catch (TaskCanceledException)
+}).RequireRateLimiting("ai");
+
+if (app.Environment.IsDevelopment())
+{
+    app.MapGet("/ai/eval", async (AiService ai) =>
     {
-        return Results.Problem(
-            "AI-функція не відповіла вчасно, спробуйте пізніше.",
-            statusCode: 504);
-    }
-    catch (JsonException)
-    {
-        return Results.Problem(
-            "AI-функція повернула некоректний JSON, спробуйте пізніше.",
-            statusCode: 502);
-    }
-});
+        string path = Path.Combine(AppContext.BaseDirectory, "Eval", "ai1-cases.json");
+        var json = File.ReadAllText(path);
+        var cases = JsonSerializer.Deserialize<List<EvalCase>>(json,
+            new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
+
+        var report = new List<string>();
+        int passed = 0;
+
+        foreach (EvalCase c in cases)
+        {
+            bool ok;
+            try
+            {
+                Ai1Result r = await ai.EvaluateAnswerAsync("Оцінка відповіді кандидата", c.Input);
+                ok = r.Score >= 1 && r.Score <= 5;
+            }
+            catch (Exception)
+            {
+                ok = false;
+            }
+
+            if (ok) passed++;
+            report.Add($"{(ok ? "PASS" : "FAIL")} {c.Name}");
+        }
+
+        report.Add($"Pass rate: {passed}/{cases.Count}");
+        return report;
+    }).RequireRateLimiting("ai");
+}
 
 app.MapPost("/api/records", async (SpeedTrainerRecord request, SpeedTrainerStore store, EmbeddingService embeddings, VectorStore vectorStore) =>
 {

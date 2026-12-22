@@ -7,11 +7,10 @@ public class EmbeddingService
 {
     private readonly IEmbeddingGenerator<string, Embedding<float>> _gen;
 
-    public EmbeddingService(IConfiguration config)
+    public EmbeddingService(IConfiguration config, IHttpClientFactory factory)
     {
-        _gen = new OllamaApiClient(
-            new Uri(config["Ollama:Endpoint"]!),
-            config["Ollama:EmbeddingModel"]!);
+        var http = factory.CreateClient("ollama");
+        _gen = new OllamaApiClient(http, config["Ollama:EmbeddingModel"]!);
     }
 
     public async Task<float[]> CreateAsync(string text)
