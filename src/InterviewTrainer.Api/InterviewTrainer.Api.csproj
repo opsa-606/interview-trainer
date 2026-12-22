@@ -4,16 +4,22 @@
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <UserSecretsId>interview-trainer-rag</UserSecretsId>
   </PropertyGroup>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Agents.AI" Version="*" />
     <PackageReference Include="Microsoft.Extensions.AI" Version="*" />
     <PackageReference Include="OllamaSharp" Version="*" />
+    <PackageReference Include="Npgsql" Version="*" />
+    <PackageReference Include="Pgvector" Version="*" />
   </ItemGroup>
 
   <ItemGroup>
     <Content Include="Prompts\ai1-system.txt">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Prompts\ai2-system.txt">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
   </ItemGroup>

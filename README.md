@@ -32,3 +32,13 @@
 2. Переконайтеся, що Ollama працює на `http://localhost:11434`
 3. Запустіть API та використовуйте `POST /api/ai/evaluate`
 
+## Запуск RAG (День 5)
+1. `ollama pull embeddinggemma`
+2. `docker run -d --name ragdb-opsa -e POSTGRES_PASSWORD=postgres -p 5433:5432 pgvector/pgvector:pg17`
+3. `docker exec ragdb-opsa psql -U postgres -c "CREATE EXTENSION IF NOT EXISTS vector;"`
+4. `docker exec ragdb-opsa psql -U postgres -c "CREATE TABLE IF NOT EXISTS record_embeddings (record_id int PRIMARY KEY, content text NOT NULL, embedding vector(768) NOT NULL);"`
+5. `dotnet user-secrets set "ConnectionStrings:Rag" "Host=localhost;Port=5433;Username=postgres;Password=postgres;Database=postgres" --project src\InterviewTrainer.Api\InterviewTrainer.Api.csproj`
+6. `POST /api/ai/reindex` — індексація; `POST /api/ai/ask` — питання до AI-2.
+
+
+
